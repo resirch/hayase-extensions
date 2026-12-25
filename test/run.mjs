@@ -5,7 +5,7 @@ import animetosho from '../dist/animetosho.js'
 import nekobt from '../dist/nekobt.js'
 import subsplease from '../dist/subsplease.js'
 import { hasEnglishSubtitles } from '../src/lib/release-language.js'
-import { getCoreTitle, extractSeasonHints, inferQuerySeason, matchesSeason } from '../src/lib/season-title.js'
+import { getCoreTitle, inferQuerySeason, matchesSeason } from '../src/lib/season-title.js'
 
 const log = (...a) => console.log('[test]', ...a)
 const section = name => log(`\n── ${name} ──`)
