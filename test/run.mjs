@@ -38,35 +38,49 @@ function extractNumbersFromTitle (title) {
   return out
 }
 
-function unitFilterChecks () {
-  section('Nyaa episode-filter unit checks')
+// Feeds one release title to the built extension's single() and reports
+// whether its episode filter kept it.
+async function keepsRelease (ext, title, season, episode, absoluteEpisodeNumber) {
+  const hash = 'a'.repeat(40)
+  const rss = `<rss><item><title>${title}</title><nyaa:infoHash>${hash}</nyaa:infoHash>` +
+    `<torznab:attr name="infohash" value="${hash}"/></item></rss>`
+  const results = await ext.single({
+    titles: [`Show Season ${season}`],
+    episode,
+    absoluteEpisodeNumber,
+    fetch: async () => ({ ok: true, text: async () => rss })
+  })
+  return results.length === 1
+}
+
+async function unitFilterChecks () {
+  section('Nyaa and nekoBT episode-filter unit checks')
   const cases = [
-    // [title, ep, abs, shouldMatch, why]
-    ['Tensei Shitara Slime Datta Ken 4th Season - 06 [CR WEB-DL][MultiSub]', 6, 78, true, 'season - 06'],
-    ['Tensei Shitara Slime Datta Ken 4th Season - 06 [ WEB ] | Episode 78', 6, 78, true, 'has both 06 and 78'],
-    ['Tensei Shitara Slime Datta Ken 4th Season - 04 [ WEB ] | Episode 76', 6, 78, false, 'only 04 and 76 — leaked by Nyaa fuzzy match'],
-    ['Tensei Shitara Slime Datta Ken 4th Season - 06 [CR WEBRip][HEVC]', 6, 78, true, 'season - 06 with hevc'],
-    ['[Erai-raws] Spy x Family Season 3 - 01 [1080p][9FCD1ABC]', 1, null, true, 'ep 01, CRC stripped'],
-    ['[Erai-raws] Spy x Family Season 3 - 02 [1080p]', 1, null, false, 'ep 02 should not match ep 1'],
-    ['[Group] One Piece 1000 [1080p]', 1000, null, true, '4-digit episode'],
-    ['[Group] Show - 06v2 [1080p]', 6, null, true, 'v2 suffix'],
-    ['[Group] Show S04E06 [1080p][10bit][AAC]', 6, null, true, '10bit stripped, S04E06'],
+    // [title, season, ep, abs, shouldMatch, why]
+    ['Tensei Shitara Slime Datta Ken 4th Season - 06 [CR WEB-DL][MultiSub]', 4, 6, 78, true, 'season - 06'],
+    ['Tensei Shitara Slime Datta Ken 4th Season - 06 [ WEB ] | Episode 78', 4, 6, 78, true, 'has both 06 and 78'],
+    ['Tensei Shitara Slime Datta Ken 4th Season - 04 [ WEB ] | Episode 76', 4, 6, 78, false, 'only 04 and 76 — leaked by Nyaa fuzzy match'],
+    ['Tensei Shitara Slime Datta Ken 4th Season - 04 [ WEB ] | Episode 76', 4, 4, 76, true, 'the same release matches ep 4'],
+    ['Tensei Shitara Slime Datta Ken 4th Season - 06 [CR WEBRip][HEVC]', 4, 6, 78, true, 'season - 06 with hevc'],
+    ['[Erai-raws] Spy x Family Season 3 - 01 [1080p][9FCD1ABC][Multi-Subs]', 3, 1, null, true, 'ep 01, CRC stripped'],
+    ['[Erai-raws] Spy x Family Season 3 - 02 [1080p][Multi-Subs]', 3, 1, null, false, 'ep 02 should not match ep 1'],
+    ['[Erai-raws] Spy x Family Season 3 - 02 [1080p][Multi-Subs]', 3, 2, null, true, 'the same release matches ep 2'],
+    ['[Group] One Piece 1000 [1080p]', 1, 1000, null, true, '4-digit episode'],
+    ['[Group] Show - 06v2 [1080p]', 1, 6, null, true, 'v2 suffix'],
+    ['[Group] Show S04E06 [1080p][10bit][AAC]', 4, 6, null, true, '10bit stripped, S04E06'],
     // S02 in S02E01 must not count as episode 2 (ToonsHub dotted titles)
-    ['Saga.of.Tanya.the.Evil.S02E01.Episode.1.Salamander.Combat.Team.CR.WEB-DL.JPN.AAC2.0..MSubs-ToonsHub', 2, null, false, 'S02E01 must not match ep 2'],
-    ['Saga.of.Tanya.the.Evil.S02E01.Episode.1.Salamander.Combat.Team.CR.WEB-DL.JPN.AAC2.0..MSubs-ToonsHub', 1, null, true, 'S02E01 must match ep 1'],
-    ['Saga of Tanya the Evil S02E02 CR WEB-DL AAC2.0 (Youjo Senki, Multi-Subs)', 2, null, true, 'S02E02 matches ep 2'],
-    ['[SubsPlease] Youjo Senki S2 - 02 (1080p)', 2, null, true, 'S2 - 02 matches ep 2'],
-    ['[SubsPlease] Youjo Senki S2 - 02 (1080p)', 1, null, false, 'S2 - 02 must not match ep 1'],
-    ['Show Season 2 - 01', 2, null, false, 'Season 2 must not match ep 2'],
-    ['Show Season 2 - 01', 1, null, true, 'Season 2 - 01 matches ep 1']
+    ['Saga.of.Tanya.the.Evil.S02E01.Episode.1.Salamander.Combat.Team.CR.WEB-DL.JPN.AAC2.0..MSubs-ToonsHub', 2, 2, null, false, 'S02E01 must not match ep 2'],
+    ['Saga.of.Tanya.the.Evil.S02E01.Episode.1.Salamander.Combat.Team.CR.WEB-DL.JPN.AAC2.0..MSubs-ToonsHub', 2, 1, null, true, 'S02E01 must match ep 1'],
+    ['Saga of Tanya the Evil S02E02 CR WEB-DL AAC2.0 (Youjo Senki, Multi-Subs)', 2, 2, null, true, 'S02E02 matches ep 2'],
+    ['[SubsPlease] Youjo Senki S2 - 02 (1080p)', 2, 2, null, true, 'S2 - 02 matches ep 2'],
+    ['[SubsPlease] Youjo Senki S2 - 02 (1080p)', 2, 1, null, false, 'S2 - 02 must not match ep 1'],
+    ['Show Season 2 - 01', 2, 2, null, false, 'Season 2 must not match ep 2'],
+    ['Show Season 2 - 01', 2, 1, null, true, 'Season 2 - 01 matches ep 1']
   ]
-  for (const [title, ep, abs, expected, why] of cases) {
-    const nums = extractNumbersFromTitle(title)
-    const candidates = new Set()
-    if (ep != null) candidates.add(ep)
-    if (abs != null) candidates.add(abs)
-    const got = [...candidates].some(c => nums.has(c))
-    assert.equal(got, expected, `${why} — title="${title}" nums=${[...nums]} want=${[...candidates]}`)
+  for (const [title, season, ep, abs, expected, why] of cases) {
+    for (const [name, ext] of [['Nyaa', nyaa], ['nekoBT', nekobt]]) {
+      assert.equal(await keepsRelease(ext, title, season, ep, abs), expected, `${name}: ${why} — title="${title}"`)
+    }
     log(`  ${expected ? '✓' : '✗'} ${why}`)
   }
 
@@ -634,7 +648,7 @@ async function testDrStoneCour2NoWrongPartLeak () {
 }
 
 async function run () {
-  unitFilterChecks()
+  await unitFilterChecks()
   await testNyaa()
   await testSeadex()
   await testAnimeTosho()
